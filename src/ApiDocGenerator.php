@@ -60,8 +60,9 @@ final class ApiDocGenerator
     private array $docs = [];
     private string $apiPath;
     private string $urlPrefix;
+    private string $mockResponsePath;
 
-    public function __construct(string $apiPath = 'app/api', string $urlPrefix = '')
+    public function __construct(string $apiPath = 'app/api', string $urlPrefix = '', ?string $mockResponsePath = null)
     {
         if (!is_dir($apiPath)) {
             throw new \RuntimeException(sprintf('API directory "%s" does not exist', $apiPath));
@@ -69,6 +70,7 @@ final class ApiDocGenerator
 
         $this->apiPath = $apiPath;
         $this->urlPrefix = rtrim($urlPrefix, '/');
+        $this->mockResponsePath = $mockResponsePath ?? (dirname($apiPath) . DIRECTORY_SEPARATOR . 'mockResponse');
     }
 
     /**
@@ -243,11 +245,46 @@ final class ApiDocGenerator
             }
         }
 
-        $mockData = method_exists($class->getName(), 'mockResponse')
-            ? $class->getName()::mockResponse($method->getName())
-            : [];
+        $defaultSpec = $this->resolveDocumentableResponseSpec($method, []);
+        $preferredSyntax = $defaultSpec?->syntaxHint;
 
-        $spec = $this->resolveDocumentableResponseSpec($method, $mockData);
+        $mockFile = MockResponseFileLoader::load(
+            $this->mockResponsePath,
+            $class->getShortName(),
+            $method->getName(),
+            $preferredSyntax,
+        );
+
+        if ($mockFile !== null) {
+            $filePayload = $mockFile['extension'] === 'json'
+                ? (json_decode($mockFile['content'], true) ?? $mockFile['content'])
+                : $mockFile['content'];
+
+            $spec = $this->resolveDocumentableResponseSpec($method, $filePayload);
+            if ($spec !== null) {
+                $details['response'] = $spec->exampleBody;
+                $details['response_media_type'] = $spec->mediaType;
+                $details['response_syntax'] = $spec->syntaxHint;
+                $details['response_status_code'] = $spec->statusCode;
+                $details['response_is_streaming'] = $spec->isStreaming;
+                $details['response_is_binary'] = $spec->isBinary;
+                if ($spec->headers !== []) {
+                    $details['response_headers'] = $spec->headers;
+                }
+            } else {
+                $details['response'] = $mockFile['content'];
+                $details['response_syntax'] = $mockFile['extension'];
+                $details['response_media_type'] = $mockFile['extension'] === 'json' ? 'application/json' : 'text/plain';
+            }
+
+            return $details;
+        }
+
+        $mockData = $this->resolveLegacyMockData($class, $method->getName());
+        $spec = ($mockData instanceof ResponseDocSpec)
+            ? $mockData
+            : $this->resolveDocumentableResponseSpec($method, $mockData);
+
         if ($spec !== null) {
             $details['response'] = $spec->exampleBody;
             $details['response_media_type'] = $spec->mediaType;
@@ -258,7 +295,7 @@ final class ApiDocGenerator
             if ($spec->headers !== []) {
                 $details['response_headers'] = $spec->headers;
             }
-        } elseif (method_exists($class->getName(), 'mockResponse')) {
+        } elseif (is_array($mockData) && $mockData !== []) {
             $encoded = json_encode($mockData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
             $details['response'] = is_string($encoded) ? $encoded : '{}';
             $details['response_media_type'] = 'application/json';
@@ -268,8 +305,40 @@ final class ApiDocGenerator
         return $details;
     }
 
+    /**
+     * Invoke legacy `mockResponse()` when present, emitting `E_USER_DEPRECATED` if overridden in user service class.
+     *
+     * @param ReflectionClass<object> $class
+     */
+    private function resolveLegacyMockData(ReflectionClass $class, string $methodName): mixed
+    {
+        if (!$class->hasMethod('mockResponse')) {
+            return [];
+        }
+
+        $mockMethod = $class->getMethod('mockResponse');
+        $declaring = $mockMethod->getDeclaringClass()->getName();
+        if (!in_array($declaring, self::FRAMEWORK_SERVICE_CLASSES, true)) {
+            @trigger_error(
+                sprintf(
+                    '%s::mockResponse() is deprecated since GEMVC 5.21.0 and will be removed in 6.0.0; place a mock file in app/mockResponse/%s/%s.{ext} instead.',
+                    $declaring,
+                    $class->getShortName(),
+                    $methodName,
+                ),
+                E_USER_DEPRECATED,
+            );
+        }
+
+        return $mockMethod->isStatic() ? $mockMethod->invoke(null, $methodName) : [];
+    }
+
     private function resolveDocumentableResponseSpec(ReflectionMethod $method, mixed $example): ?ResponseDocSpec
     {
+        if ($example instanceof ResponseDocSpec) {
+            return $example;
+        }
+
         $returnType = $method->getReturnType();
         if (!($returnType instanceof ReflectionNamedType) || $returnType->isBuiltin()) {
             return null;

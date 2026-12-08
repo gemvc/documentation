@@ -166,6 +166,84 @@ PHP);
         $this->assertStringContainsString('\\u003C\\/script\\u003E', $htmlResp->getHtml());
     }
 
+    public function testMockResponseFolderFilesAndLegacyDeprecationWarning(): void
+    {
+        $mockDir = $this->tempDir . '/mockResponse';
+        mkdir($mockDir . '/PkgMockSvc', 0777, true);
+        file_put_contents($mockDir . '/PkgMockSvc/catalog.toon', "items[2]{id,title}:\n  1,Pen\n  2,Notebook");
+
+        $this->writeFixture('PkgToonResp2', <<<'PHP'
+<?php
+declare(strict_types=1);
+namespace DocPkgFixture;
+use Gemvc\Response\Contracts\DocumentableResponseInterface;
+use Gemvc\Response\Contracts\ResponseDocSpec;
+final class PkgToonResp2 implements DocumentableResponseInterface {
+    public static function mediaType(): string { return 'text/toon; charset=utf-8'; }
+    public static function documentExample(mixed $example, int $statusCode = 200): ResponseDocSpec {
+        $body = is_string($example) && $example !== '' ? $example : 'default: ok';
+        return new ResponseDocSpec(self::mediaType(), ResponseDocSpec::SYNTAX_TOON, $body, 200);
+    }
+}
+PHP);
+
+        $this->writeFixture('PkgMockSvc', <<<'PHP'
+<?php
+declare(strict_types=1);
+namespace DocPkgFixture;
+class PkgMockSvc {
+    /**
+     * @http GET
+     * @description Loaded from mockResponse/PkgMockSvc/catalog.toon
+     */
+    public function catalog(): PkgToonResp2 {
+        return new PkgToonResp2();
+    }
+
+    /**
+     * @http GET
+     * @description Falls back to deprecated PHP mockResponse()
+     */
+    public function legacy(): PkgToonResp2 {
+        return new PkgToonResp2();
+    }
+
+    public static function mockResponse(string $method): array {
+        return ['legacy_method' => $method];
+    }
+}
+PHP);
+
+        $deprecations = [];
+        set_error_handler(static function (int $errno, string $errstr) use (&$deprecations): bool {
+            if ($errno === E_USER_DEPRECATED) {
+                $deprecations[] = $errstr;
+                return true;
+            }
+            return false;
+        });
+
+        try {
+            $docs = (new ApiDocGenerator($this->tempDir, '/api', $mockDir))->generate();
+        } finally {
+            restore_error_handler();
+            @unlink($mockDir . '/PkgMockSvc/catalog.toon');
+            @rmdir($mockDir . '/PkgMockSvc');
+            @rmdir($mockDir);
+        }
+
+        // catalog loaded from mockResponse/PkgMockSvc/catalog.toon without triggering mockResponse() deprecation for catalog
+        $this->assertSame(
+            "items[2]{id,title}:\n  1,Pen\n  2,Notebook",
+            $docs['pkgMockSvc']['endpoints']['catalog']['response'] ?? null,
+        );
+
+        // legacy method triggered E_USER_DEPRECATED pointing to app/mockResponse/PkgMockSvc/legacy.{ext}
+        $this->assertCount(1, $deprecations);
+        $this->assertStringContainsString('deprecated since GEMVC 5.21.0', $deprecations[0]);
+        $this->assertStringContainsString('app/mockResponse/PkgMockSvc/legacy.{ext}', $deprecations[0]);
+    }
+
     private function writeFixture(string $name, string $code): void
     {
         $path = $this->tempDir . '/' . $name . '.php';
