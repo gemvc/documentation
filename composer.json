@@ -1,0 +1,45 @@
+{
+    "name": "gemvc/documentation",
+    "description": "Sanitization-driven Auto-Documentation, OpenAPI 3.1, and Postman exporter for the GEMVC ecosystem supporting all gemvc/response-contracts formats (JSON, TOON, XML, CSV, HTML, File, AI Streaming, gRPC).",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["gemvc", "documentation", "autodoc", "openapi", "postman", "swagger", "toon", "grpc", "sse"],
+    "authors": [
+        {
+            "name": "Ali Khorsandfard",
+            "homepage": "https://www.gemvc.de"
+        }
+    ],
+    "homepage": "https://github.com/gemvc/documentation",
+    "support": {
+        "issues": "https://github.com/gemvc/documentation/issues",
+        "source": "https://github.com/gemvc/documentation"
+    },
+    "require": {
+        "php": ">=8.2",
+        "gemvc/response-contracts": "^1.0"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Gemvc\\Documentation\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Gemvc\\Documentation\\Tests\\": "tests/"
+        }
+    },
+    "archive": {
+        "exclude": ["/tests", "/.github", "/.phpunit.cache", "/.phpunit.result.cache", "/phpunit.xml", "/phpstan.neon"]
+    },
+    "scripts": {
+        "phpstan": "phpstan analyse --no-progress",
+        "test": "phpunit --no-coverage"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
