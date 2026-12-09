@@ -4,87 +4,41 @@ declare(strict_types=1);
 
 namespace Gemvc\Documentation;
 
-use Gemvc\Response\Contracts\DocumentableResponseInterface;
 use Gemvc\Response\Contracts\ResponseDocSpec;
-use Gemvc\Response\Contracts\ResponseInterface;
+use Gemvc\Response\Html\HtmlResponse;
 
 /**
- * Self-contained HTML response returned by {@see DocumentationRenderer::renderResponse()},
- * implementing {@see ResponseInterface} for Apache, Nginx, FrankenPHP, and OpenSwoole.
+ * Self-contained HTML response returned by {@see DocumentationRenderer::renderResponse()}.
+ *
+ * Extends {@see HtmlResponse} from `gemvc/response-html` so HTTP status, headers,
+ * Apache/Nginx/FrankenPHP SAPI output, OpenSwoole output, and security headers are
+ * handled in one place without duplicating response logic.
  */
-final class DocumentationHtmlResponse implements ResponseInterface, DocumentableResponseInterface
+final class DocumentationHtmlResponse extends HtmlResponse
 {
-    private string $html;
-    private int $statusCode;
-    /** @var array<string, string> */
-    private array $headers;
-
     /**
-     * @param array<string, string> $headers
+     * @param array<string, string|list<string>> $headers
      */
     public function __construct(string $html, int $statusCode = 200, array $headers = [])
     {
-        $this->html = $html;
-        $this->statusCode = $statusCode;
-        $this->headers = array_merge(['Content-Type' => self::mediaType()], $headers);
-    }
-
-    public function getHtml(): string
-    {
-        return $this->html;
-    }
-
-    public function getStatusCode(): int
-    {
-        return $this->statusCode;
-    }
-
-    public function getContentType(): string
-    {
-        return $this->headers['Content-Type'] ?? self::mediaType();
+        parent::__construct($html, $statusCode, $headers);
     }
 
     /**
-     * @return array<string, string>
+     * Backward-compatible alias for {@see HtmlResponse::getBody()}.
      */
-    public function getHeaders(): array
+    public function getHtml(): string
     {
-        return $this->headers;
-    }
-
-    public function show(): void
-    {
-        http_response_code($this->statusCode);
-        foreach ($this->headers as $name => $value) {
-            header("{$name}: {$value}", true);
-        }
-        echo $this->html;
-    }
-
-    public function showSwoole(object $response): void
-    {
-        foreach ($this->headers as $name => $value) {
-            // @phpstan-ignore-next-line
-            $response->header($name, $value);
-        }
-        // @phpstan-ignore-next-line
-        $response->status($this->statusCode);
-        // @phpstan-ignore-next-line
-        $response->end($this->html);
-    }
-
-    public static function mediaType(): string
-    {
-        return 'text/html; charset=utf-8';
+        return $this->getBody();
     }
 
     public static function documentExample(mixed $example, int $statusCode = 200): ResponseDocSpec
     {
-        return new ResponseDocSpec(
-            mediaType: self::mediaType(),
-            syntaxHint: ResponseDocSpec::SYNTAX_HTML,
-            exampleBody: '<!DOCTYPE html><html><head><title>API Documentation</title></head><body>...</body></html>',
-            statusCode: $statusCode,
+        return parent::documentExample(
+            is_string($example) && $example !== ''
+                ? $example
+                : '<!DOCTYPE html><html><head><title>API Documentation</title></head><body>...</body></html>',
+            $statusCode,
         );
     }
 }

@@ -8,7 +8,7 @@ Sanitization-driven **Auto-Documentation**, **OpenAPI 3.1.0**, and **Postman v2.
 - **Convention-Based `app/mockResponse/{Service}/{method}.{ext}`**: drop format-native example files (`create.json`, `page.html`, `catalog.toon`, `export.csv`, `feed.xml`, `chat.sse`, `getUser.proto`) per service folder — no `mockResponse()` boilerplate needed at the bottom of your Service classes.
 - **Multi-Format Responses via `gemvc/response-contracts`**: reflects each Service method's return type (`DocumentableResponseInterface`) to automatically document **JSON**, **HTML**, **TOON**, **CSV**, **XML**, **File downloads**, **AI SSE/NDJSON Streams**, **GraphQL**, and **gRPC** with media types, streaming/binary badges, and formatted examples.
 - **Built-in Exporters**:
-  - `DocumentationRenderer::renderResponse()` → interactive HTML UI (`ResponseInterface`, works on Apache, Nginx, FrankenPHP, OpenSwoole)
+  - `DocumentationRenderer::renderResponse()` → interactive HTML UI (`DocumentationHtmlResponse`, extending `gemvc/response-html`'s `HtmlResponse` for Apache, Nginx, FrankenPHP, and OpenSwoole)
   - `OpenApiExporter::export()` → OpenAPI 3.1.0 specification
   - `PostmanExporter::export()` → Postman Collection v2.1.0
 
@@ -21,12 +21,14 @@ composer require gemvc/documentation
 ## Usage
 
 ```php
-use Gemvc\Documentation\DocumentationHtmlResponse;
 use Gemvc\Documentation\DocumentationRenderer;
+use Gemvc\Response\Html\HtmlResponse;
 
-public function document(): DocumentationHtmlResponse
+public function document(): HtmlResponse
 {
-    return (new DocumentationRenderer())->renderResponse('app/api', 'My API', '/api');
+    return (new DocumentationRenderer())
+        ->renderResponse('app/api', 'My API', '/api')
+        ->withSecurityHeaders();
 }
 ```
 

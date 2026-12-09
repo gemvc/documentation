@@ -10,6 +10,7 @@ use Gemvc\Documentation\DocumentationRenderer;
 use Gemvc\Documentation\OpenApiExporter;
 use Gemvc\Documentation\PostmanExporter;
 use Gemvc\Response\Contracts\ResponseInterface;
+use Gemvc\Response\Html\HtmlResponse;
 use PHPUnit\Framework\TestCase;
 
 final class DocumentationPackageTest extends TestCase
@@ -157,13 +158,24 @@ PHP);
         $this->assertIsArray($items);
         $this->assertCount(1, $items);
 
-        // HTML Renderer + XSS escaping
+        // HTML Renderer + XSS escaping (powered by gemvc/response-html)
         $htmlResp = (new DocumentationRenderer())->renderResponse($this->tempDir, 'Agent API', '/api');
         $this->assertInstanceOf(DocumentationHtmlResponse::class, $htmlResp);
+        $this->assertInstanceOf(HtmlResponse::class, $htmlResp);
         $this->assertInstanceOf(ResponseInterface::class, $htmlResp);
         $this->assertSame(200, $htmlResp->getStatusCode());
+        $this->assertSame('text/html; charset=utf-8', $htmlResp->getContentType());
+        $this->assertSame($htmlResp->getBody(), $htmlResp->getHtml());
         $this->assertStringNotContainsString('</script><script>alert(1)</script>', $htmlResp->getHtml());
         $this->assertStringContainsString('\\u003C\\/script\\u003E', $htmlResp->getHtml());
+
+        $htmlResp->withSecurityHeaders();
+        $this->assertSame('nosniff', $htmlResp->getHeaders()['X-Content-Type-Options'] ?? null);
+        $this->assertSame('SAMEORIGIN', $htmlResp->getHeaders()['X-Frame-Options'] ?? null);
+
+        $docSpec = DocumentationHtmlResponse::documentExample(null);
+        $this->assertSame('text/html; charset=utf-8', $docSpec->mediaType);
+        $this->assertStringContainsString('API Documentation', $docSpec->exampleBody);
     }
 
     public function testMockResponseFolderFilesAndLegacyDeprecationWarning(): void

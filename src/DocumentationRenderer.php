@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Gemvc\Documentation;
 
+use Gemvc\Response\Html\HtmlEscaper;
+
 /**
  * Renders an interactive, XSS-safe multi-format HTML documentation UI
  * with built-in Postman v2.1 and OpenAPI 3.1.0 export buttons.
@@ -24,11 +26,10 @@ final class DocumentationRenderer
      */
     public function renderHtml(array $docs, string $title = 'GEMVC API Documentation'): string
     {
-        $safeTitle = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
-        $flags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE;
-        $docJson = json_encode($docs, $flags) ?: '{}';
-        $openApiJson = json_encode(OpenApiExporter::export($docs, $title), $flags) ?: '{}';
-        $postmanJson = json_encode(PostmanExporter::export($docs, $title), $flags) ?: '{}';
+        $safeTitle = HtmlEscaper::html($title);
+        $docJson = HtmlEscaper::js($docs);
+        $openApiJson = HtmlEscaper::js(OpenApiExporter::export($docs, $title));
+        $postmanJson = HtmlEscaper::js(PostmanExporter::export($docs, $title));
 
         return <<<HTML
 <!DOCTYPE html>
