@@ -12,6 +12,7 @@ This package generates runtime API documentation. It is not the human/AI framewo
 - **Built-in Exporters**:
   - `DocumentationRenderer::renderResponse()` → interactive HTML UI (`DocumentationHtmlResponse`, extending `gemvc/response-html`'s `HtmlResponse` for Apache, Nginx, FrankenPHP, and OpenSwoole)
   - `OpenApiExporter::export()` → OpenAPI 3.1.0 specification
+  - `OpenApiJsonPublisher::publish()` → OpenAPI JSON for an explicit endpoint scope (`application/vnd.oai.openapi+json`)
   - `PostmanExporter::export()` → Postman Collection v2.1.0
 
 ## Installation
@@ -32,6 +33,25 @@ public function document(): HtmlResponse
         ->renderResponse('app/api', 'My API', '/api')
         ->withSecurityHeaders();
 }
+```
+
+JSON publication is a separate choice. Pass only the service methods that should appear. The version argument is the API version, not the version of this package. A short consumer is `examples/publish-selected-openapi.php`.
+
+```php
+use Gemvc\Documentation\ApiDocGenerator;
+use Gemvc\Documentation\OpenApiJsonPublisher;
+use Gemvc\Documentation\PublicationScope;
+use Gemvc\Documentation\PublishedEndpoint;
+
+$docs = (new ApiDocGenerator('app/api', '/api'))->generate();
+$json = OpenApiJsonPublisher::publish(
+    $docs,
+    new PublicationScope(
+        new PublishedEndpoint('order', 'show'),
+    ),
+    'Orders',
+    '2026.1',
+);
 ```
 
 ## License
